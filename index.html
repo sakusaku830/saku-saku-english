@@ -6,51 +6,54 @@
 <style>
 :root{color-scheme:light;--green:#164d3e;--muted:#64756d;--line:#dce6df}*{box-sizing:border-box}body{margin:0;background:#e9eee9;color:#18392e;font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif}button{font:inherit;cursor:pointer}button:focus-visible{outline:3px solid #bd861e;outline-offset:4px}.phone{max-width:440px;min-height:100dvh;margin:auto;background:#f7f9f4;padding:calc(24px + env(safe-area-inset-top)) 24px calc(100px + env(safe-area-inset-bottom))}header{display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{font-size:13px;letter-spacing:1.4px;font-weight:800}.version{font-size:11px;color:var(--muted);margin-top:7px}.gear{border:1px solid var(--line);border-radius:50%;background:white;width:44px;height:44px;font-size:22px}.eyebrow{font-size:12px;letter-spacing:2px;color:var(--muted);margin:36px 0 10px}h1{font-size:36px;letter-spacing:-1.5px;line-height:1.15;margin:0 0 12px}h2{font-size:18px;margin:0 0 14px}p{line-height:1.7}.sub{font-size:14px;color:var(--muted)}.hero{background:var(--green);color:#fff;border-radius:24px;padding:25px;margin:25px 0}.hero p{color:#d0e5d7;font-size:14px}.hero h2{font-size:26px;margin:14px 0}.pill{font-size:11px;letter-spacing:1.1px}.primary{background:#e3f0bf;color:#163e2d;border:0;border-radius:14px;min-height:48px;padding:12px 18px;font-weight:700;width:100%}.progress{display:flex;justify-content:space-between;align-items:center;margin:27px 0 12px;font-size:14px}.track{height:6px;background:#e0e7dc;border-radius:10px}.track span{display:block;height:100%;background:var(--green);border-radius:10px;transition:width .2s}.sessions{display:grid;gap:10px;margin-top:20px}.session{display:flex;align-items:center;gap:14px;text-align:left;border:1px solid var(--line);background:white;border-radius:17px;padding:16px;color:inherit;width:100%;min-height:72px}.number{border-radius:50%;background:#edf2e9;width:32px;height:32px;display:grid;place-items:center;font-size:12px;flex-shrink:0}.session strong{display:block;font-size:15px}.session small{display:block;color:var(--muted);margin-top:5px}.time{margin-left:auto;font-size:12px;white-space:nowrap}.notice{font-size:12px;color:var(--muted);margin-top:24px}.nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(440px,100%);padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#f7f9f4f5;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);backdrop-filter:blur(12px)}.nav button{border:0;border-radius:12px;background:transparent;color:var(--muted);min-height:52px;font-size:12px}.nav button[aria-current=page]{background:#e2ecdf;color:var(--green);font-weight:800}.nav span{display:block;font-size:19px;margin-bottom:4px}.panel{background:#fff;border:1px solid var(--line);padding:22px;border-radius:20px;margin:22px 0}.secondary{border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--green);min-height:44px;padding:10px 16px}textarea{display:block;width:100%;min-height:110px;border:1px solid var(--line);border-radius:12px;padding:14px;font:inherit;margin:16px 0}summary{cursor:pointer;padding:12px 0;font-size:14px}label{display:block;line-height:1.7}.status{font-size:14px;color:var(--green)}input[type=file]{display:block;max-width:100%;margin:12px 0;font:inherit;font-size:14px}button:disabled{opacity:.55;cursor:wait}.restore-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px}
 </style>
-<div class="phone"><header><div><div class="brand">SAKU SAKU ENGLISH</div><div class="version">VERSION 2.0 · PREVIEW 03</div></div><button class="gear" aria-label="設定を開く" data-page="Settings">⚙</button></header><main id="main"></main><p class="notice" id="storage-status" role="status">保存領域を確認しています…</p><p class="notice">試作の完了回数をこのブラウザーに保存します。実際の学習時間を計測する機能は未実装です。<br>現行版の学習データには接続していません。</p></div>
+<div class="phone"><header><div><div class="brand">SAKU SAKU ENGLISH</div><div class="version">VERSION 2.0 · PREVIEW 04</div></div><button class="gear" aria-label="設定を開く" data-page="Settings">⚙</button></header><main id="main"></main><p class="notice" id="storage-status" role="status">保存領域を確認しています…</p><p class="notice">試作の完了回数をこのブラウザーに保存します。実際の学習時間を計測する機能は未実装です。<br>現行版のデータは、選択したバックアップからだけ取り込みます。</p></div>
 <nav class="nav" aria-label="メイン"><button data-page="Today"><span aria-hidden="true">◷</span>Today</button><button data-page="Learn"><span aria-hidden="true">▤</span>Learn</button><button data-page="Practice"><span aria-hidden="true">✎</span>Practice</button><button data-page="Progress"><span aria-hidden="true">▥</span>Progress</button></nav>
 <script>
 const sessions=['Notice the scene','Explore expressions','Recall & try','Make it yours','Revisit your day'];
 const done=new Set();let current='Today';let started=false;
 let db=null,ready=false,saving=false,activeDate='',startedDate='';
+let legacyImports=[],selectedLegacy='',pendingLegacy=null;
 const dateKey=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const storageStatus=document.querySelector('#storage-status');
 function notice(text){storageStatus.textContent=text}
 function openDatabase(){return new Promise((resolve,reject)=>{
  if(!window.indexedDB){reject(Error('unavailable'));return}
- const request=indexedDB.open('saku-saku-english-v2',1);let blocked=false;
- request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('completions'))request.result.createObjectStore('completions',{keyPath:'id'})};
+ const request=indexedDB.open('saku-saku-english-v2',2);let blocked=false;
+ request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('completions'))request.result.createObjectStore('completions',{keyPath:'id'});if(!request.result.objectStoreNames.contains('legacyImports'))request.result.createObjectStore('legacyImports',{keyPath:'id'})};
  request.onblocked=()=>{blocked=true;reject(Error('blocked'))};
  request.onerror=()=>reject(request.error);
  request.onsuccess=()=>{const result=request.result;if(blocked){result.close();return}result.onversionchange=()=>{result.close();ready=false;notice('保存領域が更新されました。このページを再読み込みしてください。');render()};resolve(result)};
 })}
 function readRecords(){return new Promise((resolve,reject)=>{const tx=db.transaction('completions','readonly');const req=tx.objectStore('completions').getAll();tx.oncomplete=()=>resolve(req.result);tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error)})}
 function saveCompletion(day,slot){return new Promise((resolve,reject)=>{const tx=db.transaction('completions','readwrite');const store=tx.objectStore('completions');const id=`${day}:${slot}`;const req=store.get(id);req.onsuccess=()=>{if(!req.result)store.put({id,date:day,slot,completedAt:new Date().toISOString()})};tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error)})}
-async function loadDay(){const day=dateKey();const records=await readRecords();done.clear();for(const r of records){if(r.date===day&&Number.isInteger(r.slot)&&r.slot>=0&&r.slot<5)done.add(r.slot)}activeDate=day;if(started&&startedDate!==day){started=false;startedDate=''}notice('このブラウザーに保存できます。日付が変わると今日の回数は0に戻り、過去の記録は残ります。')}
+function readImports(){return new Promise((resolve,reject)=>{const tx=db.transaction('legacyImports','readonly');const req=tx.objectStore('legacyImports').getAll();tx.oncomplete=()=>resolve(req.result);tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error)})}
+async function loadDay(){const day=dateKey();const records=await readRecords();legacyImports=await readImports();legacyImports.sort((a,b)=>a.importedAt.localeCompare(b.importedAt)||a.id.localeCompare(b.id));done.clear();for(const r of records){if(r.date===day&&Number.isInteger(r.slot)&&r.slot>=0&&r.slot<5)done.add(r.slot)}activeDate=day;if(started&&startedDate!==day){started=false;startedDate=''}notice('このブラウザーに保存できます。日付が変わると今日の回数は0に戻り、過去の記録は残ります。')}
 async function initialize(){try{db=await openDatabase();await loadDay();ready=true}catch{ready=false;notice('保存領域を開けませんでした。ほかの試作タブを閉じて再読み込みしてください。完了回数は変更しません。')}render()}
-async function exportBackup(){try{const records=await readRecords();const blob=new Blob([JSON.stringify({format:'saku-saku-english-v2-preview',version:1,exportedAt:new Date().toISOString(),completions:records},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`saku-saku-english-v2-${dateKey()}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);notice('バックアップを作成しました。ダウンロード先を確認してください。')}catch{notice('バックアップを作成できませんでした。もう一度お試しください。')}}
+async function exportBackup(){try{const [records,imports]=await Promise.all([readRecords(),readImports()]);const blob=new Blob([JSON.stringify({format:'saku-saku-english-v2-preview',version:2,exportedAt:new Date().toISOString(),completions:records,legacyImports:imports},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`saku-saku-english-v2-${dateKey()}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);notice('バックアップを作成しました。取り込んだ旧版のデータも含みます。ダウンロード先を確認してください。')}catch{notice('バックアップを作成できませんでした。もう一度お試しください。')}}
 
 let pendingRestore=null,readingBackup=false;
 function validDay(value){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const d=new Date(value+'T00:00:00.000Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value}
 function validTimestamp(value){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value))return false;const d=new Date(value);return Number.isFinite(d.getTime())&&d.toISOString()===value}
 function validateBackup(value){
  const exactKeys=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
- if(!exactKeys(value,['format','version','exportedAt','completions'])||value.format!=='saku-saku-english-v2-preview'||value.version!==1||!validTimestamp(value.exportedAt)||!Array.isArray(value.completions)||value.completions.length>25000)throw Error('invalid-backup');
+ if(!exactKeys(value,value?.version===2?['format','version','exportedAt','completions','legacyImports']:['format','version','exportedAt','completions'])||value.format!=='saku-saku-english-v2-preview'||![1,2].includes(value.version)||!validTimestamp(value.exportedAt)||!Array.isArray(value.completions)||value.completions.length>25000)throw Error('invalid-backup');
  const seen=new Set();
  return value.completions.map(r=>{
   if(!exactKeys(r,['id','date','slot','completedAt'])||!validDay(r.date)||!Number.isInteger(r.slot)||r.slot<0||r.slot>4||r.id!==`${r.date}:${r.slot}`||!validTimestamp(r.completedAt)||seen.has(r.id))throw Error('invalid-record');
   seen.add(r.id);return {id:r.id,date:r.date,slot:r.slot,completedAt:r.completedAt};
  });
 }
-function mergeBackup(records){return new Promise((resolve,reject)=>{
- const tx=db.transaction('completions','readwrite'),store=tx.objectStore('completions');let added=0;
+function mergeBackup(records,imports=[]){return new Promise((resolve,reject)=>{
+ const tx=db.transaction(['completions','legacyImports'],'readwrite'),store=tx.objectStore('completions'),archive=tx.objectStore('legacyImports');let added=0,imported=0;
  for(const record of records){const req=store.get(record.id);req.onsuccess=()=>{if(!req.result){store.add(record);added++}}}
- tx.oncomplete=()=>resolve(added);tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);
+ for(const record of imports){const req=archive.get(record.id);req.onsuccess=()=>{if(!req.result){archive.add(record);imported++}}}
+ tx.oncomplete=()=>resolve({added,imported});tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);
 })}
-function restorePreview(){if(!pendingRestore)return '';const records=pendingRestore.records;return `<section class="panel" aria-label="復元内容の確認"><h2>復元前の確認</h2><p>完了記録：${records.length}件<br>日数：${new Set(records.map(r=>r.date)).size}日分<br>うち今日：${records.filter(r=>r.date===dateKey()).length}件</p><p class="sub">今ある記録を残し、まだ保存されていない記録だけを追加します。同じ日・同じ回は重複しません。この画面ではまだ保存していません。</p><div class="restore-actions"><button class="secondary" id="cancel-restore">キャンセル</button><button class="primary" id="confirm-restore">この内容で追加復元する</button></div></section>`}
+function restorePreview(){if(!pendingRestore)return '';const records=pendingRestore.records;return `<section class="panel" aria-label="復元内容の確認"><h2>復元前の確認</h2><p>完了記録：${records.length}件<br>日数：${new Set(records.map(r=>r.date)).size}日分<br>うち今日：${records.filter(r=>r.date===dateKey()).length}件<br>旧版の保管データ：${pendingRestore.imports.length}件</p><p class="sub">今ある記録を残し、まだ保存されていない記録だけを追加します。同じ日・同じ回は重複しません。この画面ではまだ保存していません。</p><div class="restore-actions"><button class="secondary" id="cancel-restore">キャンセル</button><button class="primary" id="confirm-restore">この内容で追加復元する</button></div></section>`}
 async function prepareRestore(input){
  const file=input.files?.[0];if(!file)return;pendingRestore=null;readingBackup=true;
  document.querySelectorAll('button,input[type=file]').forEach(x=>x.disabled=true);notice('バックアップを確認しています…');
- try{if(file.size>2000000)throw Error('too-large');const records=validateBackup(JSON.parse(await file.text()));pendingRestore={records};notice('内容を確認してから「追加復元する」を押してください。まだ記録は変更していません。')}
+ try{if(file.size>20000000)throw Error('too-large');const value=JSON.parse(await file.text()),records=validateBackup(value),imports=await validateArchivedImports(value);pendingLegacy=null;pendingRestore={records,imports};notice('内容を確認してから「追加復元する」を押してください。まだ記録は変更していません。')}
  catch{notice('このファイルは復元できません。Ver.2.0試作で書き出したJSONを選んでください。今ある記録は変更していません。')}
  finally{readingBackup=false;render('Settings')}
 }
@@ -58,18 +61,64 @@ async function confirmRestore(){
  if(!pendingRestore||!ready||saving)return;
  const records=pendingRestore.records;saving=true;document.querySelectorAll('button,input[type=file]').forEach(x=>x.disabled=true);notice('記録を追加復元しています…');
  let committed=false;
- try{const added=await mergeBackup(records);committed=true;pendingRestore=null;started=false;startedDate='';await loadDay();saving=false;render('Settings');notice(`${added}件を追加復元しました。今ある記録も残っています。Today・Progressで確認できます。`)}
+ try{const result=await mergeBackup(records,pendingRestore.imports);committed=true;pendingRestore=null;started=false;startedDate='';await loadDay();saving=false;render('Settings');notice(`完了記録${result.added}件、旧版の保管データ${result.imported}件を追加復元しました。今ある記録も残っています。`)}
  catch{saving=false;if(committed){pendingRestore=null;ready=false;render('Settings');notice('復元の保存は完了しましたが、表示の更新ができませんでした。ページを再読み込みしてください。')}else{render('Settings');notice('復元を保存できませんでした。今ある記録は変更していません。もう一度お試しください。')}}
 }
 
+const legacyKeys=['questions','words','days','attempts','weak','notes','alternatives','grammarWeak','review','routines','sessions','wordAdded','wordAttempts'];
+const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const legacyIndex=(i,n)=>Number.isInteger(i)&&i>=0&&i<n;
+function cleanLegacy(value){let removed=0,nodes=0;
+ const visit=(v,depth=0)=>{if(++nodes>200000||depth>25)throw Error('too-complex');if(Array.isArray(v))return v.map(x=>visit(x,depth+1));if(plain(v)){const result=Object.create(null);for(const [key,item] of Object.entries(v)){if(/token|secret|password|authorization|api.?key|__proto__|constructor|prototype/i.test(key)){removed++;continue}result[key]=visit(item,depth+1)}return result}if(v===null||typeof v==='boolean'||typeof v==='string'&&v.length<=100000||typeof v==='number'&&Number.isFinite(v))return v;throw Error('bad-value')};
+ const data=visit(value);return {data,removed};
+}
+function validateLegacy(value){
+ const {data,removed}=cleanLegacy(value);const fail=()=>{throw Error('invalid-legacy')};
+ if(!plain(data)||Object.hasOwn(data,'format')||Object.keys(data).some(k=>!legacyKeys.includes(k)))fail();
+ for(const key of ['questions','words','attempts','weak','notes'])if(!Array.isArray(data[key]))fail();
+ for(const key of ['questions','words'])if(data[key].length>25000||!data[key].every(row=>Array.isArray(row)&&row.length===2&&row.every(v=>typeof v==='string')))fail();
+ if(!plain(data.days)||!Object.entries(data.days).every(([k,v])=>validDay(k)&&Array.isArray(v)&&v.length===5&&v.every(x=>typeof x==='boolean')))fail();
+ if(!data.weak.every(i=>legacyIndex(i,data.questions.length)))fail();
+ const attempts=(v,n)=>Array.isArray(v)&&v.every(r=>plain(r)&&legacyIndex(r.i,n)&&typeof r.ok==='boolean'&&validDay(r.date));
+ if(!attempts(data.attempts,data.questions.length)||!data.attempts.every(r=>typeof r.answer==='string'))fail();
+ if(data.wordAttempts!==undefined&&!attempts(data.wordAttempts,data.words.length))fail();
+ if(!data.notes.every(r=>plain(r)&&validDay(r.date)&&typeof r.text==='string'))fail();
+ for(const k of ['alternatives','grammarWeak','review','routines','wordAdded'])if(data[k]!==undefined&&!plain(data[k]))fail();
+ const ref=(k,n)=>/^\d+$/.test(k)&&legacyIndex(Number(k),n);
+ if(data.review&&!Object.entries(data.review).every(([k,v])=>ref(k,data.questions.length)&&plain(v)&&Number.isInteger(v.stage)&&v.stage>=0&&validDay(v.due)))fail();
+ if(data.alternatives&&!Object.entries(data.alternatives).every(([k,v])=>ref(k,data.questions.length)&&Array.isArray(v)&&v.every(a=>typeof a==='string')))fail();
+ if(data.wordAdded&&!Object.entries(data.wordAdded).every(([k,v])=>ref(k,data.words.length)&&validDay(v)))fail();
+ if(data.grammarWeak&&!Object.values(data.grammarWeak).every(v=>plain(v)&&Number.isInteger(v.count)&&v.count>=0&&validDay(v.last)))fail();
+ if(data.sessions!==undefined&&(!Array.isArray(data.sessions)||!data.sessions.every(v=>plain(v)&&typeof v.id==='string'&&validDay(v.date)&&typeof v.theme==='string'&&Number.isInteger(v.total)&&Number.isInteger(v.correct)&&v.correct>=0&&v.correct<=v.total)))fail();
+ return {data,removed};
+}
+function canonical(value){if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';if(plain(value))return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';return JSON.stringify(value)}
+async function legacyId(data){const bytes=new TextEncoder().encode(canonical(data));const digest=await crypto.subtle.digest('SHA-256',bytes);return 'v1:'+Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('')}
+async function validateArchivedImports(value){
+ if(value.version===1)return [];
+ if(!Array.isArray(value.legacyImports)||value.legacyImports.length>100)throw Error('invalid-imports');
+ const imports=[],ids=new Set();
+ for(const item of value.legacyImports){if(!plain(item)||Object.keys(item).length!==3||!['id','data','importedAt'].every(k=>Object.hasOwn(item,k))||!validTimestamp(item.importedAt))throw Error('invalid-import');const validated=validateLegacy(item.data);if(validated.removed||item.id!==await legacyId(validated.data)||ids.has(item.id))throw Error('invalid-import');ids.add(item.id);imports.push({id:item.id,importedAt:item.importedAt,data:validated.data})}
+ return imports;
+}
+function selectedImport(){return legacyImports.find(x=>x.id===selectedLegacy)||legacyImports.at(-1)}
+function legacySummary(data){return `<p>英作文：${data.questions.length}問 · 単語：${data.words.length}件<br>英作文の回答：${data.attempts.length}件 · 単語の回答：${data.wordAttempts?.length||0}件<br>学習記録：${Object.keys(data.days).length}日分 · 苦手問題：${data.weak.length}問<br>メモ：${data.notes.length}件 · 復習予定：${Object.keys(data.review||{}).length}件</p>`}
+function legacyProgress(){const entry=selectedImport();if(!entry)return '';return `<section class="panel"><h2>旧版から引き継いだ記録</h2>${legacySummary(entry.data)}<p class="sub">選択中のバックアップの記録です。Todayの完了回数には加算しません。複数のバックアップは合算せず、それぞれ保管します。</p></section>`}
+function legacyLibrary(){const entry=selectedImport();if(!entry)return '';const d=entry.data;return `<section class="panel"><h2>旧版からの教材</h2><p class="sub">取り込んだ英語を確認できます。シーンへの分類と出題への連携は今後追加します。</p><details><summary>英作文 ${d.questions.length}問</summary>${d.questions.map(q=>`<p>${escapeText(q[1])}</p><details><summary>日本語のヒント</summary><p>${escapeText(q[0])}</p></details>`).join('')}</details><details><summary>単語 ${d.words.length}件</summary>${d.words.map(q=>`<p>${escapeText(q[0])}</p><details><summary>日本語のヒント</summary><p>${escapeText(q[1])}</p></details>`).join('')}</details></section>`}
+function legacySettings(){return `<section class="panel"><h2>現行版のバックアップを取り込む</h2><p class="sub">現行版で書き出した saku-english-日付.json を選びます。問題・単語・履歴・復習予定などを、そのまま別に保管します。現行版のアプリは変更しません。</p><label for="legacy-file">現行版のバックアップJSON</label><input id="legacy-file" type="file" accept=".json,application/json">${pendingLegacy?`<section aria-label="旧版の取り込み内容"><h2>取り込み前の確認</h2>${legacySummary(pendingLegacy.entry.data)}<p class="sub">${legacyImports.some(x=>x.id===pendingLegacy.entry.id)?'同じ内容はすでに取り込まれています。再度取り込んでも増えません。':'内容確認後に、取り込みボタンを押してください。まだ保存していません。'}${pendingLegacy.removed?' 秘密情報を表す項目は除外しました。':''}</p><div class="restore-actions"><button class="secondary" id="cancel-legacy">キャンセル</button><button class="primary" id="confirm-legacy">この内容で取り込む</button></div></section>`:''}<h2>保管中のバックアップ：${legacyImports.length}件</h2>${legacyImports.map((x,i)=>`<button class="secondary" data-legacy="${x.id}">バックアップ ${i+1}${selectedImport()?.id===x.id?'（表示中）':''}</button>`).join(' ')}<p class="sub">選択したバックアップをLearnとProgressに表示します。取り込み後は、Ver.2.0のバックアップも書き出して保管してください。</p></section>`}
+function escapeText(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function prepareLegacy(input){const file=input.files?.[0];if(!file)return;pendingLegacy=null;pendingRestore=null;readingBackup=true;document.querySelectorAll('button,input[type=file]').forEach(x=>x.disabled=true);notice('現行版のバックアップを確認しています…');try{if(file.size>2000000)throw Error('too-large');const {data,removed}=validateLegacy(JSON.parse(await file.text()));pendingLegacy={entry:{id:await legacyId(data),importedAt:new Date().toISOString(),data},removed};notice('取り込み内容を確認してください。まだ保存していません。')}catch{notice('取り込めませんでした。現行版のバックアップJSONか確認してください。今ある記録は変更していません。')}finally{readingBackup=false;render('Settings')}}
+async function confirmLegacy(){if(!pendingLegacy||!ready||saving)return;const entry=pendingLegacy.entry;saving=true;document.querySelectorAll('button,input[type=file]').forEach(x=>x.disabled=true);notice('旧版の記録を取り込んでいます…');let committed=false;try{const result=await mergeBackup([],[entry]);committed=true;pendingLegacy=null;selectedLegacy=entry.id;await loadDay();saving=false;render('Settings');notice(result.imported?'取り込みが完了しました。Learnで教材、Progressで記録を確認できます。':'同じ内容はすでに取り込まれています。記録を重複して追加していません。')}catch{saving=false;if(committed){pendingLegacy=null;ready=false;notice('取り込みは保存されましたが、表示を更新できませんでした。再読み込みしてください。')}else notice('保存できませんでした。今ある記録は変更していません。もう一度お試しください。');render('Settings')}}
+
 const main=document.querySelector('main');
 function heading(k,title,sub){return `<p class="eyebrow">${k}</p><h1>${title}</h1><p class="sub">${sub}</p>`}
-function render(page=current){if(page!=='Settings')pendingRestore=null;current=page;document.querySelectorAll('.nav button').forEach(b=>{if(b.dataset.page===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+function render(page=current){if(page!=='Settings'){pendingRestore=null;pendingLegacy=null;}current=page;document.querySelectorAll('.nav button').forEach(b=>{if(b.dataset.page===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
 if(page==='Today')main.innerHTML=heading('YOUR DAILY RHYTHM','A little, five times.','毎日の世界を、少しずつ英語で。')+`<section class="hero"><span class="pill">MY DAILY LIFE · SCENE 01</span><h2>Waking Up</h2><p>Open your eyes. Notice the light.<br>A new day begins.</p><button class="primary" id="start-next">${done.size===5?'今日の試作を完了しました ✓':'Start your next 10 minutes →'}</button></section><div class="progress"><strong>Today's rhythm</strong><span>${done.size} / 5 sessions</span></div><div class="track"><span style="width:${done.size*20}%"></span></div><div class="sessions">${sessions.map((s,i)=>`<button class="session" data-session="${i}" aria-label="${s}の試作を開く"><span class="number">${done.has(i)?'✓':String(i+1).padStart(2,'0')}</span><span><strong>${s}</strong><small>${['朝 · 目の前のシーンに気づく','午前 · 表現に触れる','昼 · 思い出して使う','夕方 · 自分の日常で使う','夜 · もう一度振り返る'][i]}</small></span><span class="time">10 min</span></button>`).join('')}</div>`;
 if(page==='Learn')main.innerHTML=heading('LEARN · SCENE 01','Waking Up','まずは、英語のまま場面を思い浮かべてみましょう。')+`<section class="hero"><span class="pill">NOTICE → EXPLORE → REVISIT</span><h2>I open the curtains.</h2><p>Morning light fills the room.<br>I look outside.</p></section><details><summary>日本語のヒントを見る</summary><p>朝、カーテンを開けて外を見る場面です。</p></details><p class="sub">画像カードは後のフェーズで追加します。</p><button class="primary" data-page="Practice">Try it yourself →</button>`;
 if(page==='Practice')main.innerHTML=heading('PRACTICE','Make it yours.','自分の朝を、一文で表してみましょう。')+`<section class="panel"><h2>What do you do after you wake up?</h2><label for="answer">Your sentence</label><textarea id="answer" placeholder="I…"></textarea><button class="primary" id="try">${started?'試作セッションを完了する':'入力を確認する'}</button><p class="status" id="status" role="status"></p><p class="sub">完了回数だけを保存します。入力した英文は保存・送信しません。AI採点は今後追加します。</p></section>`;
 if(page==='Progress')main.innerHTML=heading('YOUR PROGRESS','Small steps add up.','今日の積み重ねを確認します。')+`<section class="panel"><h2>${done.size} / 5 sessions</h2><p>試作で完了を付けた回数です。</p><p class="sub">今日の完了回数は再読み込み後も残ります。過去の記録の表示と学習時間の計測は今後追加します。</p></section>`;
 if(page==='Settings')main.innerHTML=heading('SETTINGS','Your own rhythm.','安心して学び続けるための設定。')+`<section class="panel"><h2>Daily goal</h2><p>50 minutes · 5 × 10 minutes</p><h2>学習データ</h2><p class="sub">この試作の完了回数を端末内に保存します。同じSafariでも通常のタブとプライベートタブなどでは保存領域が異なります。ブラウザーのデータ削除で記録が消える場合があるため、バックアップを保存してください。</p><button class="secondary" id="export-backup">試作データのJSONを書き出す</button><p class="sub">このJSONはVer.2.0試作専用です。現行版には読み込ませないでください。</p><h2>バックアップから復元</h2><p class="sub">PREVIEW 02以降で書き出した試作用JSONを選んでください。現行版のバックアップや教材JSONには未対応です。</p><label for="restore-file">試作のバックアップJSON</label><input id="restore-file" type="file" accept=".json,application/json">${restorePreview()}<h2>日本語の補助</h2><p class="sub">Learnで必要なときだけヒントを開けます。</p></section><button class="secondary" data-page="Today">Todayに戻る</button>`;
+if(page==='Settings')main.innerHTML+=legacySettings();if(page==='Learn')main.innerHTML+=legacyLibrary();if(page==='Progress')main.innerHTML+=legacyProgress();
 main.querySelectorAll('button,input[type=file]').forEach(b=>{b.disabled=!ready||saving||readingBackup});document.querySelectorAll('header button,.nav button').forEach(b=>{b.disabled=saving||readingBackup});
 }
 document.addEventListener('click',async e=>{
@@ -77,6 +126,9 @@ document.addEventListener('click',async e=>{
  if(b.dataset.page){render(b.dataset.page);window.scrollTo(0,0);return}
  if(!ready)return;
  if(activeDate!==dateKey()){try{await loadDay()}catch{ready=false;notice('記録を読み込めませんでした。再読み込みしてください。');render();return}}
+ if(b.id==='cancel-legacy'){pendingLegacy=null;render('Settings');notice('取り込みをキャンセルしました。記録は変更していません。');return}
+ if(b.id==='confirm-legacy'){await confirmLegacy();return}
+ if(b.dataset.legacy){selectedLegacy=b.dataset.legacy;render('Settings');notice('表示するバックアップを切り替えました。LearnとProgressで確認できます。');return}
  if(b.id==='cancel-restore'){pendingRestore=null;render('Settings');notice('復元をキャンセルしました。記録は変更していません。');return}
  if(b.id==='confirm-restore'){await confirmRestore();return}
  if(b.id==='export-backup'){await exportBackup();return}
@@ -94,7 +146,7 @@ document.addEventListener('click',async e=>{
   catch{saving=false;document.querySelectorAll('button').forEach(x=>x.disabled=false);status.textContent='保存できませんでした。英文を残しています。もう一度完了ボタンを押してください。';notice('保存に失敗しました。ページを閉じる前にもう一度お試しください。')}
  }
 });
-document.addEventListener('change',e=>{if(e.target.id==='restore-file'&&ready&&!saving&&!readingBackup)prepareRestore(e.target)});
+document.addEventListener('change',e=>{if(e.target.id==='restore-file'&&ready&&!saving&&!readingBackup)prepareRestore(e.target);if(e.target.id==='legacy-file'&&ready&&!saving&&!readingBackup)prepareLegacy(e.target)});
 let refreshing=false;
 async function refreshDay(){if(!ready||saving||readingBackup||refreshing||document.hidden||current==='Settings')return;refreshing=true;try{await loadDay();if(current==='Today'||current==='Progress')render()}catch{ready=false;notice('保存記録を読み込めませんでした。再読み込みしてください。');render()}finally{refreshing=false}}
 window.addEventListener('focus',refreshDay);document.addEventListener('visibilitychange',refreshDay);setInterval(()=>{if(activeDate!==dateKey())refreshDay()},30000);
