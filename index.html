@@ -16,7 +16,7 @@
 .listen small{width:100%;font-size:12px;text-align:center;color:inherit}.listen small:empty{display:none}
 .listen span[hidden]{display:none}
 </style>
-<div class="phone"><header><div><div class="brand">SAKU SAKU ENGLISH</div><div class="version">VERSION 2.0 · PREVIEW 13</div></div><button class="gear" aria-label="設定を開く" data-page="Settings">⚙</button></header><main id="main"></main><p class="notice" id="storage-status" role="status">保存領域を確認しています…</p><p class="notice">試作の完了回数をこのブラウザーに保存します。途中の教材と入力も端末内に保存します。<br>現行版のデータは、選択したバックアップからだけ取り込みます。</p></div>
+<div class="phone"><header><div><div class="brand">SAKU SAKU ENGLISH</div><div class="version">VERSION 2.0 · PREVIEW 14</div></div><button class="gear" aria-label="設定を開く" data-page="Settings">⚙</button></header><main id="main"></main><p class="notice" id="storage-status" role="status">保存領域を確認しています…</p><p class="notice">試作の完了回数をこのブラウザーに保存します。途中の教材と入力も端末内に保存します。<br>現行版のデータは、選択したバックアップからだけ取り込みます。</p></div>
 <nav class="nav" aria-label="メイン"><button data-page="Today"><span aria-hidden="true">◷</span>Today</button><button data-page="Learn"><span aria-hidden="true">▤</span>Learn</button><button data-page="Practice"><span aria-hidden="true">✎</span>Practice</button><button data-page="Progress"><span aria-hidden="true">▥</span>Progress</button></nav>
 <script>
 const sessions=['Notice the scene','Explore expressions','Recall & try','Make it yours','Revisit your day'];
@@ -140,14 +140,52 @@ function sceneById(id){return SCENES.find(scene=>scene.id===id)}
 function selectedMaterial(){return sceneById(selectedSceneId)||selectedImport()||SCENES[0]}
 function materialName(id){return sceneById(id)?.title||'取り込んだ教材（未分類）'}
 function reviewItemKey(item){return JSON.stringify([item.archiveId,item.kind,item.index])}
-function buildReviewTargets(records,materials){
+const intervals=[1,3,7,14,30];
+function plusDays(day,count){
+ const d=new Date(day+'T00:00:00Z');
+ d.setUTCDate(d.getUTCDate()+count);
+ return d.toISOString().slice(0,10);
+}
+function reviewSchedule(records,materials,today){
+ const byItem=new Map();
+ const sorted=[...records].sort((a,b)=>a.completedAt.localeCompare(b.completedAt)||a.id.localeCompare(b.id));
+ for(const record of sorted){
+  const {archiveId,kind,index}=record,source=materials.get(archiveId);
+  if(!source||!['questions','words'].includes(kind)||!legacyIndex(index,source.data[kind].length))continue;
+  const key=reviewItemKey(record),prior=byItem.get(key),day=dateFor(Date.parse(record.completedAt));
+  const weak=record.rating==='review';
+  // An early success cannot postpone the scheduled review.
+  if(!weak&&prior&&!prior.weak&&day<prior.due)continue;
+  const step=weak?-1:Math.min((prior?.step??-1)+1,intervals.length-1);
+  byItem.set(key,{item:{archiveId,kind,index},weak,step,due:weak?day:plusDays(day,intervals[step]),stamp:record.completedAt});
+ }
+ const rows=[...byItem.values()].sort((a,b)=>Number(b.weak)-Number(a.weak)||a.due.localeCompare(b.due)||a.stamp.localeCompare(b.stamp)||reviewItemKey(a.item).localeCompare(reviewItemKey(b.item)));
+ return {byItem,due:rows.filter(r=>r.weak||r.due<=today),future:rows.filter(r=>!r.weak&&r.due>today)};
+}
+function currentSchedule(){return reviewSchedule(practiceRecords,materialMap(legacyImports),dateKey())}
+function reviewFeedback(){
+ const row=currentSchedule().byItem.get(reviewItemKey(recall));
+ if(!row)return '振り返りを保存しました。';
+ return row.weak?'今日の復習に残しました。':`振り返りを保存しました。次の復習は ${row.due.replaceAll('-','/')} です。`;
+}
+function scheduledPanel(){
+ const {due,future}=currentSchedule(),weak=due.filter(r=>r.weak).length;
+ const nearest=future[0]?.due,pending=pendingReviewRun();
+ return `<section class="panel"><h2>今日の復習 · ${due.length}件</h2>
+ ${due.length?`<p>苦手 ${weak}件 · 予定日を迎えた表現 ${due.length-weak}件</p>`:'<p>今のところ復習はありません。</p>'}
+ ${pending||due.length?`<button class="primary" data-review-start="all">${pending?'復習の続きを開く':'今日の復習を始める →'}</button>`:''}
+ ${nearest?`<p class="sub">次の予定　${nearest.replaceAll('-','/')} · ${future.filter(r=>r.due===nearest).length}件</p>`:''}
+ <details><summary>復習のしくみ</summary><p>苦手な表現を先に出します。思い出せたら翌日、その後は予定日以降に思い出すたびに3日、7日、14日、30日と間隔が延びます。以降は30日ごとです。</p><p>「もう一度練習したい」で今日の復習に戻ります。復習は今日の5回とは別に記録します。</p></details></section>`;
+}
+function buildReviewTargets(records,materials,today){
+ if(today)return reviewSchedule(records,materials,today).due.map(row=>row.item);
  const latest=new Map();
  for(const record of records){const material=materials.get(record.archiveId);if(!material||!['questions','words'].includes(record.kind)||!legacyIndex(record.index,material.data[record.kind].length))continue;const key=reviewItemKey(record),previous=latest.get(key);if(!previous||record.completedAt>previous.completedAt||record.completedAt===previous.completedAt&&record.id>previous.id)latest.set(key,record)}
  return [...latest.values()].filter(record=>record.rating==='review').sort((a,b)=>a.completedAt.localeCompare(b.completedAt)||reviewItemKey(a).localeCompare(reviewItemKey(b))).map(({archiveId,kind,index})=>({archiveId,kind,index}));
 }
 function nextPracticeTimestamp(records,item,now=Date.now()){let stamp=now;for(const record of records)if(reviewItemKey(record)===reviewItemKey(item))stamp=Math.max(stamp,Date.parse(record.completedAt)+1);const iso=new Date(stamp).toISOString();if(!validTimestamp(iso))throw Error('invalid-practice-date');return iso}
-function nextReviewPosition(items,position,records,materials){const needed=new Set(buildReviewTargets(records,materials).map(reviewItemKey));for(let i=position+1;i<items.length;i++)if(needed.has(reviewItemKey(items[i])))return i;return -1}
-function reviewTargets(){return buildReviewTargets(practiceRecords,materialMap(legacyImports))}
+function nextReviewPosition(items,position,records,materials,today){const needed=new Set(buildReviewTargets(records,materials,today).map(reviewItemKey));for(let i=position+1;i<items.length;i++)if(needed.has(reviewItemKey(items[i])))return i;return -1}
+function reviewTargets(){return buildReviewTargets(practiceRecords,materialMap(legacyImports),dateKey())}
 function currentNeedsReview(){return recall&&reviewTargets().some(item=>reviewItemKey(item)===reviewItemKey(recall))}
 function selectedImport(){return legacyImports.find(x=>x.id===selectedLegacy)||legacyImports.at(-1)}
 function legacySummary(data){return `<p>英作文：${data.questions.length}問 · 単語：${data.words.length}件<br>英作文の回答：${data.attempts.length}件 · 単語の回答：${data.wordAttempts?.length||0}件<br>学習記録：${Object.keys(data.days).length}日分 · 苦手問題：${data.weak.length}問<br>メモ：${data.notes.length}件 · 復習予定：${Object.keys(data.review||{}).length}件</p>`}
@@ -221,11 +259,11 @@ function picture(scene,kind,index){
  const offset=n=>(104*n+2)/524*100;
  return `<span class="picture" aria-hidden="true" style="--x:${offset(index)}%;--y:${offset(row)}%"></span>`;
 }
-function recallPanel(){const chosen=selectedMaterial();if(!chosen)return '';const controls=`<div class="restore-actions">${chosen.data.questions.length?'<button class="secondary" data-recall="questions">英文で練習</button>':''}${chosen.data.words.length?'<button class="secondary" data-recall="words">単語で練習</button>':''}</div>`;const target=recallTarget();if(!target)return heading('PRACTICE','Read. Hide. Recall.','英語を見て、隠して、思い出してみましょう。')+`<section class="panel"><h2>${escapeText(materialName(chosen.id))}</h2>${controls}<p><button class="secondary" data-page="Learn">Choose a scene →</button></p><p class="sub">自分で振り返る練習です。AI採点や間隔反復は今後追加します。</p></section>`;
+function recallPanel(){const chosen=selectedMaterial();if(!chosen)return '';const controls=`<div class="restore-actions">${chosen.data.questions.length?'<button class="secondary" data-recall="questions">英文で練習</button>':''}${chosen.data.words.length?'<button class="secondary" data-recall="words">単語で練習</button>':''}</div>`;const target=recallTarget();if(!target)return heading('PRACTICE','Read. Hide. Recall.','英語を見て、隠して、思い出してみましょう。')+`<section class="panel"><h2>${escapeText(materialName(chosen.id))}</h2>${controls}<p><button class="secondary" data-page="Learn">Choose a scene →</button></p><p class="sub">自分で振り返る練習です。振り返りに合わせて次の復習日が決まります。</p></section>`;
  const scene=sceneById(recall.archiveId);
  const art=scene?picture(scene,recall.kind,recall.index):'';
  const english=recall.kind==='questions'?target.pair[1]:target.pair[0],hint=recall.kind==='questions'?target.pair[0]:target.pair[1];
- return (reviewState?heading('REVIEW','One more try.','思い出すたびに、少しずつ。'):scene?heading('PRACTICE','Look & say.','絵を見て、英語で言ってみよう。'):heading('PRACTICE','Read. Hide. Recall.','英語をそのまま思い出す練習。'))+`<section class="panel">${reviewState?`<p class="sub">今回の復習 ${reviewState.position+1} / ${reviewState.items.length}</p>`:''}<p class="scene-label">${escapeText(materialName(recall.archiveId))}</p><p class="sub">${recall.kind==='questions'?'英文':'単語'} ${recall.index+1} / ${target.archive.data[recall.kind].length}</p>${art&&recall.phase!=='study'?art:''}${recall.phase==='study'?art?`<details class="flip"><summary>${art}<small>絵をタップして英語を見る</small></summary><h2 lang="en">${escapeText(english)}</h2></details>${audioControls(english)}<button class="primary" id="hide-recall">絵を見て入力する →</button>`:`<h2>${escapeText(english)}</h2>${audioControls(english)}<p class="sub">声に出して、意味や場面を思い浮かべましょう。</p><button class="primary" id="hide-recall">隠して思い出す</button>`:recall.phase==='recall'?`<h2>What do you remember?</h2><label for="recall-answer">覚えた英語を入力</label><textarea id="recall-answer" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100000">${escapeText(recall.typed)}</textarea><button class="primary" id="show-recall">元の表現を見る</button>`:`<h2>${escapeText(english)}</h2>${audioControls(english)}<p>Your answer</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeText(recall.typed||'（入力なし）')}</p><p class="sub">元の表現と見比べて、自分で振り返りましょう。言い換えの正誤は判定していません。</p>${recall.rated?`<p class="status">${reviewState?(currentNeedsReview()?'復習対象に残しました。':'思い出せたので復習対象から外しました。'):'振り返りを保存しました。'}</p><button class="primary" id="next-recall">${reviewState?(reviewState.position===reviewState.items.length-1?'今回の復習を終える':'次の復習へ →'):'次の表現へ →'}</button>`:'<div class="restore-actions"><button class="secondary" data-rating="review">もう一度練習したい</button><button class="primary" data-rating="recalled">思い出せた</button></div>'}`}<details><summary>日本語のヒント</summary><p>${escapeText(hint)}</p></details><p id="recall-status" class="status" role="status"></p><p class="sub">振り返りを保存します。入力途中の英文もこの端末に保存します。外部には送信しません。Todayから始めた回は、最後に終了ボタンを押すと完了になります。</p></section><button class="secondary" id="end-recall">${reviewState?'復習を終えてPracticeへ':'この学習を終了して教材選択へ'}</button>`;
+ return (reviewState?heading('REVIEW','One more try.','思い出すたびに、少しずつ。'):scene?heading('PRACTICE','Look & say.','絵を見て、英語で言ってみよう。'):heading('PRACTICE','Read. Hide. Recall.','英語をそのまま思い出す練習。'))+`<section class="panel">${reviewState?`<p class="sub">今回の復習 ${reviewState.position+1} / ${reviewState.items.length}</p>`:''}<p class="scene-label">${escapeText(materialName(recall.archiveId))}</p><p class="sub">${recall.kind==='questions'?'英文':'単語'} ${recall.index+1} / ${target.archive.data[recall.kind].length}</p>${art&&recall.phase!=='study'?art:''}${recall.phase==='study'?art?`<details class="flip"><summary>${art}<small>絵をタップして英語を見る</small></summary><h2 lang="en">${escapeText(english)}</h2></details>${audioControls(english)}<button class="primary" id="hide-recall">絵を見て入力する →</button>`:`<h2>${escapeText(english)}</h2>${audioControls(english)}<p class="sub">声に出して、意味や場面を思い浮かべましょう。</p><button class="primary" id="hide-recall">隠して思い出す</button>`:recall.phase==='recall'?`<h2>What do you remember?</h2><label for="recall-answer">覚えた英語を入力</label><textarea id="recall-answer" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100000">${escapeText(recall.typed)}</textarea><button class="primary" id="show-recall">元の表現を見る</button>`:`<h2>${escapeText(english)}</h2>${audioControls(english)}<p>Your answer</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeText(recall.typed||'（入力なし）')}</p><p class="sub">元の表現と見比べて、自分で振り返りましょう。言い換えの正誤は判定していません。</p>${recall.rated?`<p class="status">${reviewFeedback()}</p><button class="primary" id="next-recall">${reviewState?(reviewState.position===reviewState.items.length-1?'今回の復習を終える':'次の復習へ →'):'次の表現へ →'}</button>`:'<div class="restore-actions"><button class="secondary" data-rating="review">もう一度練習したい</button><button class="primary" data-rating="recalled">思い出せた</button></div>'}`}<details><summary>日本語のヒント</summary><p>${escapeText(hint)}</p></details><p id="recall-status" class="status" role="status"></p><p class="sub">振り返りを保存します。入力途中の英文もこの端末に保存します。外部には送信しません。Todayから始めた回は、最後に終了ボタンを押すと完了になります。</p></section><button class="secondary" id="end-recall">${reviewState?'復習を終えてPracticeへ':'この学習を終了して教材選択へ'}</button>`;
 }
 function practiceProgress(){if(!practiceRecords.length)return '';return `<section class="panel"><h2>Ver.2.0での練習</h2><p>振り返り：${practiceRecords.length}回<br>思い出せた：${practiceRecords.filter(x=>x.rating==='recalled').length}回<br>もう一度練習したい：${practiceRecords.filter(x=>x.rating==='review').length}回</p><p class="sub">これまでの振り返りの延べ回数です。旧版の回答履歴やTodayの完了回数とは別に記録します。</p></section>`}
 
@@ -261,7 +299,7 @@ async function checkpoint({practice=[],complete=false,isNew=false}={}){
  checkpointPromise=work;try{return await work}finally{if(checkpointPromise===work)checkpointPromise=null}
 }
 async function pauseStudy(){clearTimeout(draftTimer);if(!activeRun)return;if(studyState)studyState.pause();await checkpoint();}
-async function resumeStudy(){if(!activeRun||activeRun.status!=='open'||runConflict)return;if(reviewState&&!recall.rated&&!currentNeedsReview()){const next=nextReviewPosition(reviewState.items,reviewState.position-1,practiceRecords,materialMap(legacyImports));if(next<0){await finishRun(false);notice('この復習の対象はすべて思い出せています。');return}reviewState.position=next;const item=reviewState.items[next];recall=makeRecall(materialById(item.archiveId),item.kind,item.index);syncRecallSource()}await checkpoint();current='Practice';studyState.start();render('Practice');window.scrollTo(0,0)}
+async function resumeStudy(){if(!activeRun||activeRun.status!=='open'||runConflict)return;if(reviewState&&!recall.rated&&!currentNeedsReview()){const next=nextReviewPosition(reviewState.items,reviewState.position-1,practiceRecords,materialMap(legacyImports),dateKey());if(next<0){await finishRun(false);notice('この復習の対象はすべて思い出せています。');return}reviewState.position=next;const item=reviewState.items[next];recall=makeRecall(materialById(item.archiveId),item.kind,item.index);syncRecallSource()}await checkpoint();current='Practice';studyState.start();render('Practice');window.scrollTo(0,0)}
 function makeRecall(archive,kind,index){return {id:'recall:'+crypto.randomUUID(),archiveId:archive.id,kind,index:index%archive.data[kind].length,phase:'study',typed:'',rated:false}}
 async function beginRecall(kind,index=0,keepDaily=false){
  if(runConflict)return;if(!keepDaily&&activeRun?.status==='open'){notice('途中の学習を再開するか、「この学習を終了」してから新しく始めてください。');render('Practice');return}
@@ -296,9 +334,9 @@ async function startScenePractice(id,kind){const scene=sceneById(id);if(!scene||
 function pendingReviewRun(){return learningRuns.filter(run=>run.status==='open'&&run.state.review).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0]}
 function reviewMenu(){
  if(reviewState)return '';const items=reviewTargets(),questions=items.filter(item=>item.kind==='questions').length,words=items.length-questions,pending=pendingReviewRun();
- return `<section class="panel"><span class="pill">REVISIT</span><h2>もう一度、思い出す</h2>${items.length?`<p>復習したい表現：<strong>${items.length}件</strong><br><small>英文 ${questions}件 · 単語 ${words}件</small></p><button class="primary" data-review-start="all">${pending?'復習の続きを開く':`まとめて復習する（${items.length}件）`}</button>${pending?'<p class="sub">途中の復習を再開します。終えると、新しく復習する種類を選べます。</p>':`<div class="restore-actions">${questions?`<button class="secondary" data-review-start="questions">英文だけ（${questions}件）</button>`:''}${words?`<button class="secondary" data-review-start="words">単語だけ（${words}件）</button>`:''}</div>`}`:'<p class="sub">いまの復習対象はありません。練習で「もう一度練習したい」を選ぶと、ここにまとまります。</p>'}</section>`;
+ return `<section class="panel"><span class="pill">REVISIT</span><h2>もう一度、思い出す</h2>${items.length?`<p>今日の復習：<strong>${items.length}件</strong><br><small>英文 ${questions}件 · 単語 ${words}件</small></p><button class="primary" data-review-start="all">${pending?'復習の続きを開く':`まとめて復習する（${items.length}件）`}</button>${pending?'<p class="sub">途中の復習を再開します。終えると、新しく復習する種類を選べます。</p>':`<div class="restore-actions">${questions?`<button class="secondary" data-review-start="questions">英文だけ（${questions}件）</button>`:''}${words?`<button class="secondary" data-review-start="words">単語だけ（${words}件）</button>`:''}</div>`}`:'<p class="sub">今のところ復習はありません。次の予定はTodayで確認できます。</p>'}</section>`;
 }
-function reviewProgress(){const items=reviewTargets(),groups=new Map(),pending=pendingReviewRun();for(const item of items){const name=materialName(item.archiveId);groups.set(name,(groups.get(name)||0)+1)}return `<section class="panel"><h2>復習したい表現：${items.length}件</h2>${items.length?`<p class="sub">${[...groups].map(([name,count])=>`${escapeText(name)}：${count}件`).join('<br>')}</p><button class="primary" data-review-start="all">${pending?'復習の続きを開く':`まとめて復習する（${items.length}件）`}</button>`:'<p class="sub">いまの復習対象はありません。</p>'}<p class="sub">最新の振り返りが「もう一度練習したい」の表現です。「思い出せた」にすると対象から外れます。</p></section>`}
+function reviewProgress(){const items=reviewTargets(),groups=new Map(),pending=pendingReviewRun();for(const item of items){const name=materialName(item.archiveId);groups.set(name,(groups.get(name)||0)+1)}return `<section class="panel"><h2>今日の復習：${items.length}件</h2>${items.length?`<p class="sub">${[...groups].map(([name,count])=>`${escapeText(name)}：${count}件`).join('<br>')}</p><button class="primary" data-review-start="all">${pending?'復習の続きを開く':`まとめて復習する（${items.length}件）`}</button>`:'<p class="sub">いまの復習対象はありません。</p>'}<p class="sub">苦手な表現と、復習日を迎えた表現の合計です。未完了の分は翌日にも残ります。</p></section>`}
 function syncRecallSource(){selectedLegacy=recall.archiveId;selectedSceneId=sceneById(recall.archiveId)?.id||null}
 async function startReview(kind='all'){
  if(!['all','questions','words'].includes(kind))return;
@@ -307,11 +345,11 @@ async function startReview(kind='all'){
  activeRun=null;studyState=null;recall=null;dailySession=null;reviewState={items,position:0};started=false;startedDate='';const item=items[0];recall=makeRecall(materialById(item.archiveId),item.kind,item.index);syncRecallSource();const stamp=new Date().toISOString();activeRun={id:'run:'+crypto.randomUUID(),rev:0,status:'open',startedAt:stamp,updatedAt:stamp,days:{},state:{recall:clone(recall),dailySession:null,review:clone(reviewState)}};studyState=new StudyState();
  try{await checkpoint({isNew:true});studyState.start();render('Practice');window.scrollTo(0,0)}catch(error){if(error.message==='pending-run'){activeRun=null;studyState=null;recall=null;dailySession=null;reviewState=null;await loadDay();const run=learningRuns.find(run=>run.status==='open'&&run.state.review);if(run){activateRun(run);await resumeStudy()}}else throw error}
 }
-async function nextReview(){if(!reviewState||!recall?.rated)return;const next=nextReviewPosition(reviewState.items,reviewState.position,practiceRecords,materialMap(legacyImports));if(next<0){await finishRun(false);notice(`今回の復習を保存しました。いまの復習対象は${reviewTargets().length}件です。`);return}reviewState.position=next;const item=reviewState.items[next];recall=makeRecall(materialById(item.archiveId),item.kind,item.index);syncRecallSource();await checkpoint();render('Practice');window.scrollTo(0,0)}
+async function nextReview(){if(!reviewState||!recall?.rated)return;const next=nextReviewPosition(reviewState.items,reviewState.position,practiceRecords,materialMap(legacyImports),dateKey());if(next<0){await finishRun(false);notice(`今回の復習を保存しました。いまの復習対象は${reviewTargets().length}件です。`);return}reviewState.position=next;const item=reviewState.items[next];recall=makeRecall(materialById(item.archiveId),item.kind,item.index);syncRecallSource();await checkpoint();render('Practice');window.scrollTo(0,0)}
 const main=document.querySelector('main');
 function heading(k,title,sub){return `<p class="eyebrow">${k}</p><h1>${title}</h1><p class="sub">${sub}</p>`}
 function render(page=current){stopAudio();queueMicrotask(syncAudio);if(page!=='Settings'){pendingRestore=null;pendingLegacy=null;}current=page;document.querySelectorAll('.nav button').forEach(b=>{if(b.dataset.page===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
-if(page==='Today')main.innerHTML=heading('YOUR DAILY RHYTHM','A little, five times.','毎日の世界を、少しずつ英語で。')+`<section class="hero"><span class="pill">YOUR DAILY PRACTICE</span><h2>${escapeText(materialName(activeRun?recall.archiveId:selectedMaterial().id))}</h2><p>身近な英語を、自分のペースで。</p><button class="primary" id="start-next">${activeRun?'Continue your session →':done.size===5?'今日の5回を完了しました ✓':'Start your next session →'}</button></section><div class="progress"><strong>Today's rhythm</strong><span>${done.size} / 5 sessions</span></div><div class="track"><span style="width:${done.size*20}%"></span></div><div class="sessions">${sessions.map((s,i)=>`<button class="session" data-session="${i}" aria-label="${s}の試作を開く"><span class="number">${done.has(i)?'✓':String(i+1).padStart(2,'0')}</span><span><strong>${s}</strong><small>${['朝 · 目の前のシーンに気づく','午前 · 表現に触れる','昼 · 思い出して使う','夕方 · 自分の日常で使う','夜 · もう一度振り返る'][i]}</small></span></button>`).join('')}</div>`;
+if(page==='Today')main.innerHTML=heading('YOUR DAILY RHYTHM','A little, five times.','毎日の世界を、少しずつ英語で。')+`<section class="hero"><span class="pill">YOUR DAILY PRACTICE</span><h2>${escapeText(materialName(activeRun?recall.archiveId:selectedMaterial().id))}</h2><p>身近な英語を、自分のペースで。</p><button class="primary" id="start-next">${activeRun?'Continue your session →':done.size===5?'今日の5回を完了しました ✓':'Start your next session →'}</button></section><div class="progress"><strong>Today's rhythm</strong><span>${done.size} / 5 sessions</span></div><div class="track"><span style="width:${done.size*20}%"></span></div>${scheduledPanel()}<div class="sessions">${sessions.map((s,i)=>`<button class="session" data-session="${i}" aria-label="${s}の試作を開く"><span class="number">${done.has(i)?'✓':String(i+1).padStart(2,'0')}</span><span><strong>${s}</strong><small>${['朝 · 目の前のシーンに気づく','午前 · 表現に触れる','昼 · 思い出して使う','夕方 · 自分の日常で使う','夜 · もう一度振り返る'][i]}</small></span></button>`).join('')}</div>`;
 if(page==='Learn')main.innerHTML=learnScreen();
 if(page==='Practice')main.innerHTML=heading('PRACTICE','Make it yours.','自分の朝を、一文で表してみましょう。')+`<section class="panel"><h2>What do you do after you wake up?</h2><label for="answer">Your sentence</label><textarea id="answer" placeholder="I…"></textarea><button class="primary" id="try">${started?'試作セッションを完了する':'入力を確認する'}</button><p class="status" id="status" role="status"></p><p class="sub">完了回数だけを保存します。入力した英文は保存・送信しません。AI採点は今後追加します。</p></section>`;
 if(page==='Progress')main.innerHTML=heading('YOUR PROGRESS','Small steps add up.','今日の積み重ねを確認します。')+`<section class="panel"><h2>${done.size} / 5 sessions</h2><p>試作で完了を付けた回数です。</p><p class="sub">今日の完了回数は再読み込み後も残ります。日別の完了回数と振り返りを下に表示します。</p></section>`;
@@ -358,7 +396,7 @@ window.addEventListener('blur',suspendStudy);window.addEventListener('pagehide',
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendStudy()});
 window.addEventListener('pageshow',()=>{if(studyState)studyState.running=false;});
 let refreshing=false;
-async function refreshDay(){if(!ready||saving||readingBackup||refreshing||document.hidden||current==='Settings')return;refreshing=true;try{await loadDay();if(current==='Today'||current==='Progress')render()}catch{notice('記録を読み込めませんでした。もう一度お試しください。')}finally{refreshing=false}}
+async function refreshDay(){if(!ready||saving||readingBackup||refreshing||document.hidden||current==='Settings')return;refreshing=true;try{await loadDay();if(current==='Today'||current==='Progress'||(current==='Practice'&&!recall))render()}catch{notice('記録を読み込めませんでした。もう一度お試しください。')}finally{refreshing=false}}
 window.addEventListener('focus',refreshDay);setInterval(saveStudyDraft,5000);setInterval(()=>{if(activeDate!==dateKey())refreshDay()},30000);
 render();initialize();
 </script>
