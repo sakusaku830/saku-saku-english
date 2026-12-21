@@ -16,7 +16,7 @@
 .listen small{width:100%;font-size:12px;text-align:center;color:inherit}.listen small:empty{display:none}
 .listen span[hidden]{display:none}
 #pack-panel input{max-width:100%}#pack-panel button{margin-top:8px}.scene-card,.panel,.hero{overflow-wrap:anywhere}</style>
-<div class="phone"><header><div><div class="brand">SAKU SAKU ENGLISH</div><div class="version">VERSION 2.0 · PREVIEW 15</div></div><button class="gear" aria-label="設定を開く" data-page="Settings">⚙</button></header><main id="main"></main><p class="notice" id="storage-status" role="status">保存領域を確認しています…</p><p class="notice">試作の完了回数をこのブラウザーに保存します。途中の教材と入力も端末内に保存します。<br>現行版のデータは、選択したバックアップからだけ取り込みます。</p></div>
+<div class="phone"><header><div><div class="brand">SAKU SAKU ENGLISH</div><div class="version">VERSION 2.0 · PREVIEW 15.1</div></div><button class="gear" aria-label="設定を開く" data-page="Settings">⚙</button></header><main id="main"></main><p class="notice" id="storage-status" role="status">保存領域を確認しています…</p><p class="notice">試作の完了回数をこのブラウザーに保存します。途中の教材と入力も端末内に保存します。<br>現行版のデータは、選択したバックアップからだけ取り込みます。</p></div>
 <nav class="nav" aria-label="メイン"><button data-page="Today"><span aria-hidden="true">◷</span>Today</button><button data-page="Learn"><span aria-hidden="true">▤</span>Learn</button><button data-page="Practice"><span aria-hidden="true">✎</span>Practice</button><button data-page="Progress"><span aria-hidden="true">▥</span>Progress</button></nav>
 <script>
 const sessions=['Notice the scene','Explore expressions','Recall & try','Make it yours','Revisit your day'];
@@ -308,6 +308,30 @@ function recallTarget(){const archive=materialById(recall?.archiveId);if(!archiv
 function audioControls(text){
  return `<div class="listen" role="group" aria-label="英語の音声"><span hidden>${escapeText(text)}</span><button type="button" data-audio="play">▶ 再生</button><button type="button" data-audio="speed" aria-label="ゆっくり再生" aria-pressed="false">通常</button><button type="button" data-audio="repeat" aria-label="3回繰り返す" aria-pressed="false">↻ 1回</button><small role="status"></small></div>`;
 }
+const speechKey='saku-saku-english-v2:english-voice';
+let preferredVoice='';
+try{preferredVoice=window.localStorage.getItem(speechKey)||''}catch{}
+function voiceID(v){return JSON.stringify([v.lang,v.name,v.voiceURI])}
+function englishVoices(){
+ return (window.speechSynthesis?.getVoices()||[]).filter(v=>/^en([-_]|$)/i.test(v.lang)&&!/\b(albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|hysterical|jester|organ|pipe organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|kathy|princess|ralph|grandma|grandpa)\b/i.test(v.name+' '+v.voiceURI));
+}
+function chooseSpeech(voices){
+ if(preferredVoice)return voices.find(v=>voiceID(v)===preferredVoice);
+ for(const name of ['Samantha','Ava','Allison','Joelle','Tom','Alex','Karen','Daniel','Serena']){
+  const found=voices.filter(v=>v.localService&&v.name?.split(/[ (]/)[0]===name);
+  if(found.length)return found.find(v=>/premium|enhanced/i.test(v.name))||found[0];
+ }
+ // Let en-US select the device default instead of forcing an arbitrary voice.
+}
+function voiceOptions(){
+ const voices=englishVoices(),selected=chooseSpeech(voices);
+ return '<option value="">自動（'+escapeText(!preferredVoice&&selected?selected.name:'標準の英語')+'）</option>'+
+ (preferredVoice&&!selected?'<option selected disabled>保存した声が見つかりません</option>':'')+
+ voices.map(v=>`<option value="${escapeText(voiceID(v))}" ${preferredVoice===voiceID(v)?'selected':''}>${escapeText(v.name+' · '+v.lang)}</option>`).join('');
+}
+function speechSettings(){
+ return `<section class="panel"><h2>英語の声</h2><label for="voice-choice">読み上げ音声</label><select id="voice-choice" style="width:100%;font-size:16px;padding:12px;border-radius:12px;background:white;color:#154532">${voiceOptions()}</select><p class="sub" id="voice-note">声を選び、下の再生ボタンで試聴できます。</p><p lang="en">Good morning. How are you today?</p>${audioControls('Good morning. How are you today?')}</section>`;
+}
 let playback=null,slowSpeech=false,repeatSpeech=false;
 function syncAudio(){
  for(const box of document.querySelectorAll('.listen')){
@@ -343,8 +367,8 @@ function audioAction(button){
   try{
    const synth=window.speechSynthesis;
    const u=player.voiceLine=new window.SpeechSynthesisUtterance(box.querySelector('span').textContent);
-   const voices=synth.getVoices().filter(v=>/^en([-_]|$)/i.test(v.lang));
-   const voice=voices.find(v=>v.localService&&/^en[-_]US$/i.test(v.lang))||voices.find(v=>v.localService)||voices[0];
+   const voice=chooseSpeech(englishVoices());
+   if(preferredVoice&&!voice){stopAudio('保存した声を使えません。設定で別の声を選んでください。');return}
    if(voice)u.voice=voice;
    u.lang=voice?.lang||'en-US';u.rate=slowSpeech?0.72:1;
    status.textContent=++player.count+' / '+player.total;
@@ -472,7 +496,7 @@ if(page==='Today')main.innerHTML=heading('YOUR DAILY RHYTHM','A little, five tim
 if(page==='Learn')main.innerHTML=learnScreen();
 if(page==='Practice')main.innerHTML=heading('PRACTICE','Make it yours.','自分の朝を、一文で表してみましょう。')+`<section class="panel"><h2>What do you do after you wake up?</h2><label for="answer">Your sentence</label><textarea id="answer" placeholder="I…"></textarea><button class="primary" id="try">${started?'試作セッションを完了する':'入力を確認する'}</button><p class="status" id="status" role="status"></p><p class="sub">完了回数だけを保存します。入力した英文は保存・送信しません。AI採点は今後追加します。</p></section>`;
 if(page==='Progress')main.innerHTML=heading('YOUR PROGRESS','Small steps add up.','今日の積み重ねを確認します。')+`<section class="panel"><h2>${done.size} / 5 sessions</h2><p>試作で完了を付けた回数です。</p><p class="sub">今日の完了回数は再読み込み後も残ります。日別の完了回数と振り返りを下に表示します。</p></section>`;
-if(page==='Settings')main.innerHTML=heading('SETTINGS','Your own rhythm.','安心して学び続けるための設定。')+packPanel()+`<section class="panel"><h2>Daily goal</h2><p>5 sessions a day</p><h2>学習データ</h2><p class="sub">この試作の完了回数を端末内に保存します。同じSafariでも通常のタブとプライベートタブなどでは保存領域が異なります。ブラウザーのデータ削除で記録が消える場合があるため、バックアップを保存してください。</p><button class="secondary" id="export-backup">試作データのJSONを書き出す</button><p class="sub">教材・履歴に加え、途中の入力も含みます。このJSONはVer.2.0専用です。現行版には読み込ませないでください。</p><h2>バックアップから復元</h2><p class="sub">PREVIEW 02以降で書き出した試作用JSONを選んでください。現行版のバックアップや教材JSONには未対応です。</p><label for="restore-file">試作のバックアップJSON</label><input id="restore-file" type="file" accept=".json,application/json">${restorePreview()}<h2>日本語の補助</h2><p class="sub">Learnで必要なときだけヒントを開けます。</p></section><button class="secondary" data-page="Today">Todayに戻る</button>`;
+if(page==='Settings')main.innerHTML=heading('SETTINGS','Your own rhythm.','安心して学び続けるための設定。')+speechSettings()+packPanel()+`<section class="panel"><h2>Daily goal</h2><p>5 sessions a day</p><h2>学習データ</h2><p class="sub">この試作の完了回数を端末内に保存します。同じSafariでも通常のタブとプライベートタブなどでは保存領域が異なります。ブラウザーのデータ削除で記録が消える場合があるため、バックアップを保存してください。</p><button class="secondary" id="export-backup">試作データのJSONを書き出す</button><p class="sub">教材・履歴に加え、途中の入力も含みます。このJSONはVer.2.0専用です。現行版には読み込ませないでください。</p><h2>バックアップから復元</h2><p class="sub">PREVIEW 02以降で書き出した試作用JSONを選んでください。現行版のバックアップや教材JSONには未対応です。</p><label for="restore-file">試作のバックアップJSON</label><input id="restore-file" type="file" accept=".json,application/json">${restorePreview()}<h2>日本語の補助</h2><p class="sub">Learnで必要なときだけヒントを開けます。</p></section><button class="secondary" data-page="Today">Todayに戻る</button>`;
 if(page==='Practice'&&!started&&selectedMaterial())main.innerHTML=reviewMenu()+recallPanel()+dailySessionPanel();if(page==='Progress')main.innerHTML+=reviewProgress()+progressHistory()+practiceProgress();if(page==='Today')main.innerHTML=pendingPanel()+main.innerHTML;
 if(page==='Settings')main.innerHTML+=legacySettings();if(page==='Learn'&&!selectedSceneId)main.innerHTML+=legacyLibrary();if(page==='Progress')main.innerHTML+=sceneProgress()+legacyProgress();
 main.querySelectorAll('button,input[type=file]').forEach(b=>{b.disabled=!ready||saving||readingBackup||runConflict});document.querySelectorAll('header button,.nav button').forEach(b=>{b.disabled=saving||readingBackup});
@@ -509,6 +533,17 @@ async function handleAction(b){
 }
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled||saving||readingBackup)return;if(b.dataset.audio){audioAction(b);return}stopAudio();saving=true;document.querySelectorAll('button,input[type=file]').forEach(x=>x.disabled=true);try{await handleAction(b)}catch{notice(runConflict?'別のタブで更新されています。入力を控えてから再読み込みしてください。':'保存または読み込みに失敗しました。ページを閉じずにもう一度お試しください。')}finally{saving=false;document.querySelectorAll('main button,main input[type=file]').forEach(x=>x.disabled=!ready||readingBackup||runConflict);document.querySelectorAll('header button,.nav button').forEach(x=>x.disabled=readingBackup);}});
 document.addEventListener('input',e=>{if(e.target.id!=='recall-answer'||!recall||!activeRun||runConflict)return;recall.typed=e.target.value.slice(0,100000);clearTimeout(draftTimer);draftTimer=setTimeout(()=>checkpoint().catch(()=>{}),300)});
+window.speechSynthesis?.addEventListener?.('voiceschanged',()=>{
+ const select=document.getElementById('voice-choice');if(select)select.innerHTML=voiceOptions();
+});
+document.addEventListener('change',e=>{
+ if(e.target.id!=='voice-choice')return;
+ stopAudio();preferredVoice=e.target.value;
+ const note=document.getElementById('voice-note');
+ try{window.localStorage.setItem(speechKey,preferredVoice);note.textContent='このブラウザーに声の設定を保存しました。'}
+ catch{note.textContent='今回はこの声を使います。設定を保存できませんでした。'}
+ e.target.innerHTML=voiceOptions();
+});
 document.addEventListener('change',e=>{if(!ready||saving||readingBackup||runConflict)return;if(e.target.id==='pack-file'){selectPack(e.target.files?.[0]);return}
  if(e.target.type==='file'){pendingPack=null;packMessage=''}
  if(e.target.id==='restore-file')prepareRestore(e.target);if(e.target.id==='legacy-file')prepareLegacy(e.target)});
